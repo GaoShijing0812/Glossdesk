@@ -1,0 +1,8 @@
+maas_config.json
+__pycache__/
+*.pyc
+glossdesk_history.db
+*.log
+uploads/
+dist/
+build/

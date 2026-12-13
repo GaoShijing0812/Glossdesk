@@ -1,0 +1,13 @@
+services:
+  glossdesk-web:
+    build: .
+    image: glossdesk-web:latest
+    container_name: glossdesk-web
+    ports:
+      - "8000:8000"
+    environment:
+      - GLOSSDESK_WEB_BACKEND=${GLOSSDESK_WEB_BACKEND:-maas}
+      - GLOSSDESK_MAAS_ENDPOINT=${GLOSSDESK_MAAS_ENDPOINT:-}
+      - GLOSSDESK_MAAS_API_KEY=${GLOSSDESK_MAAS_API_KEY:-}
+      - GLOSSDESK_MAAS_MODEL=${GLOSSDESK_MAAS_MODEL:-}
+    restart: unless-stopped

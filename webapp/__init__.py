@@ -1,0 +1,1 @@
+"""GlossDesk web demo package."""

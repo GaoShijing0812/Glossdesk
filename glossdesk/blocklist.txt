@@ -1,0 +1,15 @@
+# GlossDesk 屏蔽词表 / blocklist
+# 每行一个词（忽略大小写，命中即不翻译）。用于屏蔽品牌、专有名词、你不想翻译的术语。
+# 以 # 开头为注释。
+
+GlossDesk
+HarmonyOS
+OpenHarmony
+Huawei
+华为
+PySide
+Qt
+RapidOCR
+PaddleOCR
+GitHub
+Gitee

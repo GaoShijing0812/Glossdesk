@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>GlossDesk Web Demo</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  :root { --bg:#0f1115; --panel:#161a22; --line:#26303d; --fg:#e6eaf2; --mut:#8b97a8; --acc:#4ea1ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif; }
+  header { padding:20px 28px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0 0 6px; font-size:20px; }
+  header p { margin:0; color:var(--mut); }
+  main { display:grid; grid-template-columns:1.25fr 1fr; gap:18px; padding:18px 28px; }
+  @media (max-width:1080px){ main{ grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .panel h2 { margin:0 0 12px; font-size:15px; color:#cdd7e5; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  select,input[type=file]{ background:#0e1319; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:7px 10px; }
+  button { background:var(--acc); color:#04121f; font-weight:600; border:0; border-radius:8px; padding:8px 14px; cursor:pointer; }
+  button.ghost { background:#1d2632; color:var(--fg); }
+  #status { color:var(--mut); }
+  .meta { color:#a9b6c7; margin:6px 0 10px; }
+  .result img { max-width:100%; border-radius:8px; border:1px solid var(--line); display:block; }
+  table { width:100%; border-collapse:collapse; margin-top:12px; font-size:13px; }
+  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.s td:last-child { color:var(--mut); }
+  tr.t td:last-child { color:#7ee0a1; }
+  .cards { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .card { background:#0e1319; border:1px solid var(--line); border-radius:8px; padding:10px 14px; min-width:96px; }
+  .card b { display:block; font-size:18px; color:var(--acc); }
+  .card span { color:var(--mut); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>GlossDesk · 桌面软件实时翻译 · Web Demo</h1>
+  <p>上传一张英文软件截图，或点击「内置示例」，体验「选择性翻译 + 原位覆盖」：中文/路径/术语不翻，菜单与句子译成中文，字号按原文匹配。</p>
+</header>
+<main>
+  <section class="panel">
+    <div class="row">
+      <select id="backend">
+        <option value="mymemory">mymemory（免费在线）</option>
+        <option value="echo">echo（离线占位）</option>
+        <option value="maas">maas（华为云，需配置）</option>
+      </select>
+      <input type="file" id="file" accept="image/*"/>
+      <button id="runFile">翻译上传截图</button>
+      <button id="runDemo" class="ghost">使用内置示例</button>
+      <span id="status"></span>
+    </div>
+    <div class="meta" id="meta">尚未运行。</div>
+    <div class="result"><img id="resultImg" alt="result" style="display:none"/></div>
+    <table id="blocks"><thead><tr><th style="width:45%">原文</th><th>译文 / 处理</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section class="panel">
+    <h2>运行指标看板（ECharts）</h2>
+    <div class="cards" id="cards"></div>
+    <div id="chartLatency" style="width:100%;height:250px;"></div>
+    <div id="chartDist" style="width:100%;height:250px;"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function setStatus(t){ $('status').textContent = t; }
+const cLat = echarts.init($('chartLatency'));
+const cDist = echarts.init($('chartDist'));
+function refreshStats(){
+  fetch('/api/stats').then(r=>r.json()).then(s=>{
+    $('cards').innerHTML =
+      `<div class="card"><b>${s.requests}</b><span>请求数</span></div>`+
+      `<div class="card"><b>${s.translated}</b><span>已翻译块</span></div>`+
+      `<div class="card"><b>${s.skipped}</b><span>跳过块</span></div>`+
+      `<div class="card"><b>${s.avg_total_ms}ms</b><span>平均总耗时</span></div>`+
+      `<div class="card"><b>${s.cache_hit}</b><span>缓存命中</span></div>`;
+    const h = s.history||[]; const x = h.map(e=>'#'+e.req);
+    cLat.setOption({
+      tooltip:{trigger:'axis'}, legend:{data:['OCR','翻译','总耗时'],textStyle:{color:'#aab6c6'}},
+      grid:{left:44,right:16,top:36,bottom:24},
+      xAxis:{type:'category',data:x,axisLabel:{color:'#8b97a8'}},
+      yAxis:{type:'value',name:'ms',axisLabel:{color:'#8b97a8'},nameTextStyle:{color:'#8b97a8'}},
+      series:[
+        {name:'OCR',type:'line',smooth:true,data:h.map(e=>e.ocr),areaStyle:{opacity:.12}},
+        {name:'翻译',type:'line',smooth:true,data:h.map(e=>e.trans)},
+        {name:'总耗时',type:'line',smooth:true,data:h.map(e=>e.total)}
+      ]
+    });
+    cDist.setOption({
+      tooltip:{trigger:'item'},
+      legend:{bottom:0,textStyle:{color:'#aab6c6'}},
+      series:[{type:'pie',radius:['40%','66%'],label:{color:'#cdd7e5'},
+        data:[{name:'已翻译',value:s.translated||0},{name:'跳过(中文/路径/术语)',value:s.skipped||0}]}]
+    });
+  });
+}
+async function run(fd){
+  setStatus('处理中…');
+  try {
+    const r = await fetch('/api/process',{method:'POST',body:fd});
+    const j = await r.json();
+    if(!j.ok){ setStatus('失败：'+(j.error||'')); return; }
+    setStatus('完成');
+    const img = $('resultImg'); img.src = j.image; img.style.display='block';
+    $('meta').textContent = `后端 ${j.backend} · 翻译 ${j.translated} 处 · 跳过 ${j.skipped} 处 · `+
+      `OCR ${j.timing.ocr_ms}ms · 翻译 ${j.timing.translate_ms}ms · 总计 ${j.timing.total_ms}ms`;
+    const tb = $('blocks').querySelector('tbody'); tb.innerHTML='';
+    for(const b of j.blocks){
+      const tr=document.createElement('tr'); tr.className=b.translated?'t':'s';
+      tr.innerHTML = `<td>${esc(b.src)}</td><td>${b.translated?esc(b.dst):'（跳过，保持原样）'}</td>`;
+      tb.appendChild(tr);
+    }
+    refreshStats();
+  } catch(e){ setStatus('异常：'+e); }
+}
+$('runFile').onclick = ()=>{
+  const f=$('file').files[0]; if(!f){ setStatus('请选择图片'); return; }
+  const fd=new FormData(); fd.append('file',f); fd.append('backend',$('backend').value); run(fd);
+};
+$('runDemo').onclick = ()=>{
+  const fd=new FormData(); fd.append('sample','demo'); fd.append('backend',$('backend').value); run(fd);
+};
+window.addEventListener('resize',()=>{ cLat.resize(); cDist.resize(); });
+refreshStats(); setInterval(refreshStats, 5000);
+</script>
+</body>
+</html>
